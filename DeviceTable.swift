@@ -243,8 +243,12 @@ final class DeviceTableController: NSObject, NSTableViewDataSource, NSTableViewD
 
     @objc private func doubleClicked() {
         let r = table.clickedRow, c = table.clickedColumn
-        guard r >= 0, c >= 0, table.tableColumns[c].identifier.rawValue == Field.hostname.rawValue else { return }
-        m.startRename(rows[r].ip)
+        guard r >= 0, c >= 0 else { return }
+        switch table.tableColumns[c].identifier.rawValue {
+        case Field.hostname.rawValue: m.startRename(rows[r].ip)
+        case Field.note.rawValue: (table.view(atColumn: c, row: r, makeIfNecessary: false) as? DeviceCell)?.editNote()
+        default: break
+        }
     }
 
     // MARK: menus
@@ -307,6 +311,7 @@ final class DeviceCell: NSTableCellView, NSTextFieldDelegate {
             dot = v
         case .note:
             let f = EndField.noteBox(prompt: "")
+            f.passClicks = true  // double-click on the row starts editing; see DeviceTable.doubleClicked
             f.delegate = self
             addSubview(f)
             note = f
@@ -395,6 +400,8 @@ final class DeviceCell: NSTableCellView, NSTextFieldDelegate {
         editor = f
         addSubview(f)
     }
+
+    func editNote() { note?.beginEditing() }
 
     private func finishEditing(_ save: Bool) {
         guard !editorDone, let f = editor else { return }

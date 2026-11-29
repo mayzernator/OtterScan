@@ -36,6 +36,16 @@ struct FieldOrder: SortComparator, Hashable {
 // the selected row on selection changes, which is what used to select a row's note box.
 final class EndField: NSTextField {
     var mouseOnly = false
+    // The table's note cells let clicks fall through to the table, so a double-click reaches its doubleAction.
+    var passClicks = false
+    override func hitTest(_ p: NSPoint) -> NSView? { passClicks ? nil : super.hitTest(p) }
+    // Starts editing from code (the click that asked for it is not the one that mouseOnly waits for).
+    func beginEditing() {
+        let was = mouseOnly
+        mouseOnly = false
+        window?.makeFirstResponder(self)
+        mouseOnly = was
+    }
     override func becomeFirstResponder() -> Bool {
         if mouseOnly && NSApp.currentEvent?.type != .leftMouseDown { return false }
         let ok = super.becomeFirstResponder()
