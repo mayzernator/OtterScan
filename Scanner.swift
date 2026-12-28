@@ -589,12 +589,12 @@ let LIVE_PAUSE = 5.0  // seconds between live passes; each pass pings the whole 
 // Keeps the real one: whatever pings now, else the address with the latest sign of life. IPs that all ping stay
 // (bridged VMs share a MAC), and so do ties, because nothing says which is newer.
 struct StaleAddresses {
-    private var pass = 0
+    private var pass = 0  // counts in twos, so a ping outranks an address that only appeared in the same pass
     private var fresh = [String: Int]()  // ip + mac -> the pass it first appeared in or last pinged in, whichever is later
 
     mutating func drop(_ found: [Found]) -> [Found] {
-        pass += 1
-        fresh = Dictionary(found.map { ($0.ip + $0.mac, $0.ping ? pass : fresh[$0.ip + $0.mac] ?? pass) }, uniquingKeysWith: { a, _ in a })
+        pass += 2
+        fresh = Dictionary(found.map { ($0.ip + $0.mac, $0.ping ? pass + 1 : fresh[$0.ip + $0.mac] ?? pass) }, uniquingKeysWith: { a, _ in a })
         let byMAC = Dictionary(grouping: found.filter { $0.mac != "?" }, by: \.mac)
         return found.filter { f in
             guard !f.ping, let same = byMAC[f.mac], same.count > 1 else { return true }
