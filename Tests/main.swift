@@ -139,6 +139,25 @@ check(log.map(tag) == ["seen 1 10.0.0.1=true", "row 10.0.0.1", "update 10.0.0.1"
                        "seen 0 10.0.0.2=true",
                        "seen 1 10.0.0.2=true", "row 10.0.0.2", "update 10.0.0.2"], "live scan events: \(log.map(tag))")
 if case .row(let d) = log[8] { check(d.mac == C, "a reassigned IP counts as new") }
+// one MAC at two IPs: live scan keeps the real address and drops the one left behind in the ARP cache
+var stale = StaleAddresses()
+func kept(_ found: Found...) -> [String] { stale.drop(found).map(\.ip) }
+check(kept(Found("10.0.0.13", A, true), Found("10.0.0.22", A, false)) == ["10.0.0.13"], "the address that pings wins")
+check(kept(Found("10.0.0.13", A, false), Found("10.0.0.22", A, false)) == ["10.0.0.13"], "a missed ping doesn't bring the old address back")
+check(kept(Found("10.0.0.13", A, false), Found("10.0.0.30", A, false)) == ["10.0.0.30"], "nothing pings: the newest address wins")
+check(kept(Found("10.0.0.13", A, true), Found("10.0.0.30", A, true)) == ["10.0.0.13", "10.0.0.30"], "both ping: both are real")
+stale = StaleAddresses()
+check(kept(Found("10.0.0.13", A, false), Found("10.0.0.22", A, false)).count == 2, "a tie keeps both")
+check(kept(Found("10.0.0.5", "?", true), Found("10.0.0.6", "?", false), Found("10.0.0.7", B, false)).count == 3, "unknown MACs and lone addresses stay")
+// through the live loop: the device moves from .22 to .13, and .22 leaves the list
+var moves = [[Found("10.0.0.22", A, true)], [Found("10.0.0.13", A, true), Found("10.0.0.22", A, false)]]
+let moveStop = Stop()
+var moveLog = [ScanEvent]()
+try events([net], .off, live: true, stop: moveStop, pause: 0, find: { _ in moves.removeFirst() },
+           lookup: { found, _, _, emit in for f in found { emit(basic(f)) } },
+           emit: { moveLog.append($0); if moveLog.count == 6 { moveStop.set() } })
+check(moveLog.map(tag) == ["seen 1 10.0.0.22=true", "row 10.0.0.22", "update 10.0.0.22",
+                           "seen 1 10.0.0.13=true", "row 10.0.0.13", "update 10.0.0.13"], "moved device: \(moveLog.map(tag))")
 // a plain scan is one pass and stops
 var plain = [ScanEvent]()
 try events([net], find: { _ in [Found("10.0.0.1", A, true)] }, lookup: { f, _, _, emit in for x in f { emit(basic(x)) } }, emit: { plain.append($0) })
